@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Charity Escrow - 残疾人慈善捐款平台 (Sepolia 测试网)</title>
+  <script src="https://cdn.ethers.io/lib/ethers-5.7.umd.min.js"></script>
+  <style>
+    body { 
+      font-family: Arial, sans-serif; 
+      padding: 30px; 
+      max-width: 900px; 
+      margin: 0 auto; 
+      background-color: #f9f9f9;
+    }
+    h1 { color: #2c7a2c; }
+    button { 
+      padding: 12px 20px; 
+      margin: 8px 5px; 
+      font-size: 16px; 
+      cursor: pointer;
+    }
+    input { 
+      padding: 10px; 
+      margin: 8px 5px; 
+      width: 320px; 
+      font-size: 16px;
+    }
+    .status { 
+      color: green; 
+      font-weight: bold; 
+      margin: 10px 0;
+    }
+    .info { 
+      background-color: #e6f7e6; 
+      padding: 15px; 
+      border-radius: 8px; 
+      margin: 15px 0;
+    }
+  </style>
+</head>
+<body>
+  <h1>🧡 Charity Escrow 残疾人慈善捐款平台</h1>
+  <p><strong>测试网络：</strong> Sepolia 测试网（使用测试 ETH，无实际价值）</p>
+
+  <div class="info">
+    <strong>使用说明：</strong><br>
+    1. 先连接 MetaMask 钱包<br>
+    2. 确保 MetaMask 已切换到 <strong>Sepolia 测试网</strong><br>
+    3. 领取测试 ETH 后即可捐款
+  </div>
+
+  <button onclick="connectWallet()">1. 连接 MetaMask 钱包</button>
+  <p id="status"></p>
+
+  <h2>2. 创建捐款 (createDonation)</h2>
+  <input id="beneficiary" placeholder="受益人钱包地址 (0x...)" /><br>
+  <input id="disabledId" type="number" placeholder="残疾人 ID (例如 123)" /><br>
+  <input id="amount" type="number" step="0.001" placeholder="捐款金额 (ETH，例如 0.05)" /><br>
+  <button onclick="createDonation()">发送捐款</button>
+
+  <h2>其他功能（测试用）</h2>
+  <button onclick="claimDonation()">领取捐款 (Claim)</button>
+  <button onclick="refundDonation()">超时退款 (Refund)</button>
+
+  <script>
+    let provider, signer, contract;
+    
+    // ==================== 需要你修改的两个地方 ====================
+    const contractAddress = "0x0000000000000000000000000000000000000000";   // ←←← 改成你在 Sepolia 部署的真实合约地址
+    
+    const abi = [
+      // ←←← 这里需要粘贴你从 Remix IDE 复制的完整 ABI 数组
+      // 请从 Remix 的 Compile 标签下，点击 "ABI" 复制全部内容，然后粘贴替换这里的 [] 内容
+    ];
+    // ============================================================
+
+    async function connectWallet() {
+      if (typeof window.ethereum === "undefined") {
+        return alert("请先安装 MetaMask 钱包！");
+      }
+      
+      try {
+        provider = new ethers.providers.Web3Provider(window.ethereum);
+        await provider.send("eth_requestAccounts", []);
+        signer = provider.getSigner();
+        contract = new ethers.Contract(contractAddress, abi, signer);
+        
+        const network = await provider.getNetwork();
+        if (network.chainId !== 11155111) {
+          alert("请在 MetaMask 中切换到 Sepolia 测试网！");
+          return;
+        }
+        
+        document.getElementById("status").innerHTML = 
+          `<span class="status">✅ 钱包已连接！当前网络：Sepolia 测试网</span>`;
+        alert("连接成功！请确保 MetaMask 已切换到 Sepolia 网络");
+      } catch (error) {
+        console.error(error);
+        alert("连接失败：" + error.message);
+      }
+    }
+
+    async function createDonation() {
+      if (!contract) return alert("请先点击「连接 MetaMask 钱包」！");
+      
+      const beneficiary = document.getElementById("beneficiary").value.trim();
+      const disabledId = parseInt(document.getElementById("disabledId").value);
+      const amountStr = document.getElementById("amount").value.trim();
+
+      if (!beneficiary || !disabledId || !amountStr) {
+        return alert("请填写完整信息（受益人地址、残疾人ID、捐款金额）");
+      }
+
+      try {
+        const secret = "mySecret" + Date.now();   // 每次生成不同的 secret，方便测试
+        const secretHash = ethers.utils.keccak256(ethers.utils.toUtf8Bytes(secret));
+        const deadline = Math.floor(Date.now() / 1000) + 3600; // 1小时后过期
+
+        const tx = await contract.createDonation(
+          beneficiary,
+          deadline,
+          secretHash,
+          disabledId,
+          { 
+            value: ethers.utils.parseEther(amountStr) 
+          }
+        );
+
+        document.getElementById("status").innerHTML += `<br>交易发送中... 哈希: ${tx.hash}`;
+        await tx.wait();
+        
+        alert(`✅ 捐款成功！\n\n交易哈希: ${tx.hash}\n\n领取时使用的秘密字符串: ${secret}\n\n请保存好这个 secret！`);
+      } catch (error) {
+        console.error(error);
+        alert("交易失败：\n" + (error.message || error));
+      }
+    }
+
+    // 简化版 claim 和 refund（你可以后续继续完善）
+    async function claimDonation() {
+      alert("领取捐款功能演示：\n请自行扩展代码，输入 donation ID 和 secret 后调用 claim()");
+    }
+
+    async function refundDonation() {
+      alert("超时退款功能演示：\n请自行扩展代码，输入 donation ID 后调用 refund()");
+    }
+  </script>
+</body>
+</html>
